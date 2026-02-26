@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EARTH VITALS — Live Planetary Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #030a0f;
+    --surface: #040e16;
+    --border: #0d2a3a;
+    --accent: #00e5ff;
+    --accent2: #ff4757;
+    --accent3: #2ed573;
+    --accent4: #ffa502;
+    --accent5: #a29bfe;
+    --text: #b8d4e0;
+    --dim: #4a7080;
+    --glow: rgba(0,229,255,0.15);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* Noise overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 1000;
+    opacity: 0.4;
+  }
+
+  /* Scanlines */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px);
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  header::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scan 3s linear infinite;
+  }
+
+  @keyframes scan {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .logo-icon {
+    width: 42px; height: 42px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    box-shadow: 0 0 20px var(--glow), inset 0 0 10px var(--glow);
+    animation: pulse-ring 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-ring {
+    0%, 100% { box-shadow: 0 0 15px var(--glow), inset 0 0 8px var(--glow); }
+    50% { box-shadow: 0 0 30px rgba(0,229,255,0.3), inset 0 0 15px rgba(0,229,255,0.15); }
+  }
+
+  .logo-text h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    color: var(--accent);
+    text-shadow: 0 0 20px rgba(0,229,255,0.5);
+  }
+
+  .logo-text p {
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .status-dot {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--accent3);
+  }
+
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent3);
+    animation: blink 1.5s ease-in-out infinite;
+  }
+
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+
+  #clock {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    color: var(--dim);
+    letter-spacing: 2px;
+  }
+
+  /* Main grid */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: auto;
+    gap: 16px;
+    padding: 24px 32px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.6s ease both;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .card.cyan::before { background: linear-gradient(90deg, transparent, var(--accent), transparent); }
+  .card.red::before { background: linear-gradient(90deg, transparent, var(--accent2), transparent); }
+  .card.green::before { background: linear-gradient(90deg, transparent, var(--accent3), transparent); }
+  .card.orange::before { background: linear-gradient(90deg, transparent, var(--accent4), transparent); }
+  .card.purple::before { background: linear-gradient(90deg, transparent, var(--accent5), transparent); }
+
+  .card:nth-child(1) { animation-delay: 0.1s; }
+  .card:nth-child(2) { animation-delay: 0.2s; }
+  .card:nth-child(3) { animation-delay: 0.3s; }
+  .card:nth-child(4) { animation-delay: 0.4s; }
+  .card:nth-child(5) { animation-delay: 0.5s; }
+  .card:nth-child(6) { animation-delay: 0.6s; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card-label {
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--dim);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-label span { font-size: 14px; }
+
+  .big-number {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 42px;
+    font-weight: 700;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+
+  .big-unit {
+    font-size: 11px;
+    color: var(--dim);
+    letter-spacing: 2px;
+    margin-bottom: 16px;
+  }
+
+  .trend {
+    font-size: 10px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  /* Globe card - span 2 cols */
+  .card.globe-card {
+    grid-column: span 2;
+    min-height: 300px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Seismic activity bar */
+  .seismic-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 60px;
+    margin-top: 12px;
+  }
+
+  .seismic-bar {
+    flex: 1;
+    background: var(--accent2);
+    opacity: 0.7;
+    border-radius: 2px 2px 0 0;
+    transition: height 1s ease;
+    min-height: 3px;
+  }
+
+  /* Solar wind gauge */
+  .gauge-wrap {
+    margin-top: 10px;
+    position: relative;
+  }
+
+  .gauge-track {
+    height: 8px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 8px;
+    border: 1px solid var(--border);
+  }
+
+  .gauge-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 2s ease;
+    position: relative;
+  }
+
+  .gauge-fill::after {
+    content: '';
+    position: absolute;
+    right: 0; top: -2px; bottom: -2px;
+    width: 3px;
+    border-radius: 2px;
+    background: white;
+    box-shadow: 0 0 8px white;
+  }
+
+  .gauge-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: var(--dim);
+  }
+
+  /* CO2 ring */
+  .ring-container {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-top: 10px;
+  }
+
+  .ring-wrap { position: relative; width: 90px; height: 90px; flex-shrink: 0; }
+
+  .ring-wrap svg { transform: rotate(-90deg); }
+
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Orbitron', sans-serif;
+  }
+
+  .ring-center .val { font-size: 16px; font-weight: 700; }
+  .ring-center .lbl { font-size: 7px; color: var(--dim); letter-spacing: 1px; }
+
+  /* Ocean temp sparkline */
+  .sparkline-container {
+    margin-top: 14px;
+    height: 70px;
+    position: relative;
+  }
+
+  .sparkline-container svg { width: 100%; height: 100%; }
+
+  /* Earth globe SVG */
+  .globe-visual {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    margin-top: 10px;
+  }
+
+  .globe-svg-wrap {
+    position: relative;
+    width: 200px;
+    height: 200px;
+  }
+
+  .globe-svg-wrap .planet {
+    width: 200px;
+    height: 200px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #1a6b8a, #0a2d3d 60%, #020d14);
+    border: 1px solid rgba(0,229,255,0.2);
+    box-shadow: 0 0 60px rgba(0,100,150,0.4), inset -20px -20px 40px rgba(0,0,0,0.6), 0 0 120px rgba(0,229,255,0.08);
+    position: relative;
+    overflow: hidden;
+    animation: globe-spin 20s linear infinite;
+  }
+
+  @keyframes globe-spin {
+    0% { filter: hue-rotate(0deg); }
+    50% { filter: hue-rotate(10deg); }
+    100% { filter: hue-rotate(0deg); }
+  }
+
+  .globe-svg-wrap .continent {
+    position: absolute;
+    background: rgba(34, 160, 100, 0.5);
+    border-radius: 40% 60% 50% 70%;
+  }
+
+  .globe-svg-wrap .atmo {
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, transparent 80%, rgba(0,229,255,0.15));
+    animation: atmo-pulse 4s ease-in-out infinite;
+  }
+
+  @keyframes atmo-pulse {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+  }
+
+  .globe-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-left: 30px;
+  }
+
+  .globe-stat-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .globe-stat-item .label {
+    font-size: 8px;
+    letter-spacing: 2px;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+
+  .globe-stat-item .value {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  /* Event log */
+  .event-log {
+    grid-column: span 3;
+  }
+
+  .log-entries {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+    max-height: 160px;
+    overflow: hidden;
+  }
+
+  .log-entry {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: 10px;
+    padding: 8px 10px;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--dim);
+    border-radius: 2px;
+    opacity: 0;
+    animation: logIn 0.4s ease both;
+  }
+
+  .log-entry.level-1 { border-left-color: var(--accent3); }
+  .log-entry.level-2 { border-left-color: var(--accent4); }
+  .log-entry.level-3 { border-left-color: var(--accent2); }
+
+  @keyframes logIn {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .log-time { color: var(--dim); flex-shrink: 0; font-size: 9px; padding-top: 1px; }
+  .log-type { flex-shrink: 0; font-size: 9px; letter-spacing: 1px; padding: 1px 6px; border-radius: 2px; background: rgba(255,255,255,0.05); }
+  .log-msg { color: var(--text); line-height: 1.5; }
+
+  /* Schumann resonance card */
+  .wave-container {
+    margin-top: 14px;
+    height: 60px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .wave-container canvas {
+    width: 100%;
+    height: 100%;
+  }
+
+  footer {
+    padding: 12px 32px;
+    border-top: 1px solid var(--border);
+    font-size: 9px;
+    color: var(--dim);
+    letter-spacing: 2px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .highlight-cyan { color: var(--accent); }
+  .highlight-red { color: var(--accent2); }
+  .highlight-green { color: var(--accent3); }
+  .highlight-orange { color: var(--accent4); }
+  .highlight-purple { color: var(--accent5); }
+
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr 1fr; padding: 16px; }
+    .card.globe-card { grid-column: span 2; }
+    .event-log { grid-column: span 2; }
+    header { padding: 16px; }
+  }
+
+  @media (max-width: 600px) {
+    .grid { grid-template-columns: 1fr; }
+    .card.globe-card { grid-column: span 1; }
+    .event-log { grid-column: span 1; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌍</div>
+    <div class="logo-text">
+      <h1>EARTH VITALS</h1>
+      <p>Planetary Monitor — Live Feed</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-dot">
+      <div class="dot"></div>
+      ALL SYSTEMS NOMINAL
+    </div>
+    <div id="clock">00:00:00 UTC</div>
+  </div>
+</header>
+
+<div class="grid">
+
+  <!-- CO2 Concentration -->
+  <div class="card orange">
+    <div class="card-label"><span>🌫</span> ATMOSPHERIC CO₂</div>
+    <div class="big-number highlight-orange" id="co2-val">424.3</div>
+    <div class="big-unit">PARTS PER MILLION</div>
+    <div class="ring-container">
+      <div class="ring-wrap">
+        <svg width="90" height="90" viewBox="0 0 90 90">
+          <circle cx="45" cy="45" r="38" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="7"/>
+          <circle cx="45" cy="45" r="38" fill="none" stroke="#ffa502" stroke-width="7"
+            stroke-dasharray="238.76" stroke-dashoffset="38" stroke-linecap="round"
+            id="co2-ring" style="transition: stroke-dashoffset 2s ease;"/>
+        </svg>
+        <div class="ring-center">
+          <div class="val highlight-orange" style="font-size:13px" id="co2-pct">84%</div>
+          <div class="lbl">of safe</div>
+        </div>
+      </div>
+      <div>
+        <div style="font-size:10px; line-height: 1.8; color: var(--dim);">
+          <div>Pre-industrial: <span style="color:var(--accent3)">280 ppm</span></div>
+          <div>Safe ceiling: <span style="color:var(--accent4)">350 ppm</span></div>
+          <div>Current trend: <span style="color:var(--accent2)">+2.4/yr</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Solar Wind -->
+  <div class="card cyan">
+    <div class="card-label"><span>☀️</span> SOLAR WIND</div>
+    <div class="big-number highlight-cyan" id="solar-val">487</div>
+    <div class="big-unit">KM/S — PROTON SPEED</div>
+    <div style="font-size: 10px; color: var(--dim); margin-bottom: 14px;">
+      KP-INDEX: <span class="highlight-cyan" id="kp-val">3.2</span> / 9 &nbsp;·&nbsp;
+      STATUS: <span id="solar-status" class="highlight-green">CALM</span>
+    </div>
+    <div class="gauge-wrap">
+      <div style="font-size:9px; color: var(--dim); margin-bottom:5px; letter-spacing:2px;">PARTICLE DENSITY</div>
+      <div class="gauge-track">
+        <div class="gauge-fill" id="solar-density" style="width: 38%; background: linear-gradient(90deg, #00e5ff44, #00e5ff);"></div>
+      </div>
+      <div class="gauge-labels"><span>0</span><span>QUIET</span><span>MODERATE</span><span>STORM</span></div>
+    </div>
+    <div class="gauge-wrap" style="margin-top:12px;">
+      <div style="font-size:9px; color: var(--dim); margin-bottom:5px; letter-spacing:2px;">MAGNETIC FIELD (BZ)</div>
+      <div class="gauge-track">
+        <div class="gauge-fill" id="solar-bz" style="width: 22%; background: linear-gradient(90deg, #a29bfe44, #a29bfe);"></div>
+      </div>
+      <div class="gauge-labels"><span>−30nT</span><span>0</span><span>+30nT</span></div>
+    </div>
+  </div>
+
+  <!-- Seismic Activity -->
+  <div class="card red">
+    <div class="card-label"><span>📡</span> GLOBAL SEISMIC</div>
+    <div class="big-number highlight-red" id="quake-val">23</div>
+    <div class="big-unit">EVENTS IN LAST 24H (M≥2.5)</div>
+    <div style="font-size:10px; color: var(--dim); margin-bottom:8px;">
+      STRONGEST: <span class="highlight-red" id="quake-max">M5.8</span> &nbsp;·&nbsp;
+      <span id="quake-loc">VANUATU REGION</span>
+    </div>
+    <div class="seismic-bars" id="seismic-bars"></div>
+    <div style="font-size:9px; color: var(--dim); margin-top: 6px; letter-spacing:1px;">24H SEISMIC WAVEFORM (NORMALIZED)</div>
+  </div>
+
+  <!-- Globe / Earth Summary -->
+  <div class="card cyan globe-card">
+    <div class="card-label"><span>🌐</span> PLANETARY STATUS — LIVE OVERVIEW</div>
+    <div class="globe-visual">
+      <div class="globe-svg-wrap">
+        <div class="atmo"></div>
+        <div class="planet">
+          <!-- Land masses approximate -->
+          <div class="continent" style="width:55px;height:40px;top:55px;left:50px;transform:rotate(-10deg);"></div>
+          <div class="continent" style="width:40px;height:65px;top:40px;left:115px;transform:rotate(5deg);"></div>
+          <div class="continent" style="width:30px;height:25px;top:115px;left:80px;transform:rotate(-5deg);"></div>
+          <div class="continent" style="width:22px;height:18px;top:90px;left:25px;transform:rotate(15deg); opacity:0.4;"></div>
+          <div class="continent" style="width:18px;height:15px;top:140px;left:140px;transform:rotate(-8deg); opacity:0.6;"></div>
+          <!-- Clouds -->
+          <div style="position:absolute;top:25px;left:30px;width:80px;height:10px;background:rgba(255,255,255,0.08);border-radius:50%;filter:blur(3px);"></div>
+          <div style="position:absolute;top:100px;left:90px;width:60px;height:8px;background:rgba(255,255,255,0.06);border-radius:50%;filter:blur(2px);"></div>
+        </div>
+      </div>
+      <div class="globe-stats">
+        <div class="globe-stat-item">
+          <div class="label">GLOBAL TEMP ANOMALY</div>
+          <div class="value highlight-orange" id="temp-anom">+1.34°C</div>
+        </div>
+        <div class="globe-stat-item">
+          <div class="label">SEA LEVEL RISE (SINCE 1993)</div>
+          <div class="value highlight-red" id="sea-level">+103.2mm</div>
+        </div>
+        <div class="globe-stat-item">
+          <div class="label">ARCTIC ICE EXTENT</div>
+          <div class="value highlight-cyan" id="ice-extent">4.1M km²</div>
+        </div>
+        <div class="globe-stat-item">
+          <div class="label">ACTIVE VOLCANOES</div>
+          <div class="value highlight-accent5" style="color:var(--accent5)" id="volcanoes">41</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Schumann Resonance -->
+  <div class="card purple">
+    <div class="card-label"><span>⚡</span> SCHUMANN RESONANCE</div>
+    <div class="big-number highlight-purple" id="schumann-val">7.83</div>
+    <div class="big-unit">HZ — EARTH'S ELF FREQUENCY</div>
+    <div style="font-size:10px; color: var(--dim); margin-bottom: 6px;">
+      AMPLITUDE: <span class="highlight-purple" id="schumann-amp">12.4 pT</span> &nbsp;·&nbsp;
+      PHASE: <span id="schumann-phase" class="highlight-purple">STABLE</span>
+    </div>
+    <div class="wave-container">
+      <canvas id="wave-canvas"></canvas>
+    </div>
+  </div>
+
+  <!-- Ocean Temperature -->
+  <div class="card green">
+    <div class="card-label"><span>🌊</span> GLOBAL OCEAN SURFACE</div>
+    <div class="big-number highlight-green" id="ocean-val">20.8</div>
+    <div class="big-unit">°C — MEAN SURFACE TEMP</div>
+    <div style="font-size:10px; color: var(--dim); margin-bottom: 4px;">
+      ANOMALY: <span class="highlight-red" id="ocean-anom">+0.92°C above baseline</span>
+    </div>
+    <div class="sparkline-container">
+      <svg id="ocean-sparkline" viewBox="0 0 300 70" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2ed573" stop-opacity="0.4"/>
+            <stop offset="100%" stop-color="#2ed573" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+      </svg>
+    </div>
+    <div style="font-size:9px; color: var(--dim); letter-spacing:1px; margin-top:-4px;">12-MONTH TREND (°C)</div>
+  </div>
+
+  <div class="card red">
+    <div class="card-label"><span>🔥</span> WILDFIRE INDEX</div>
+    <div class="big-number highlight-red" id="fire-val">68</div>
+    <div class="big-unit">ACTIVE LARGE FIRES GLOBALLY</div>
+    <div style="font-size:10px; color: var(--dim); margin-bottom: 12px;">
+      AREA BURNED YTD: <span class="highlight-orange" id="fire-area">1.3M ha</span> &nbsp;·&nbsp;
+      TREND: <span class="highlight-red">↑ +18%</span>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <div style="font-size:10px; padding: 5px 10px; border: 1px solid rgba(255,71,87,0.3); border-radius:3px; background:rgba(255,71,87,0.07);">
+        N.AMERICA <span class="highlight-red">HIGH</span>
+      </div>
+      <div style="font-size:10px; padding: 5px 10px; border: 1px solid rgba(255,165,2,0.3); border-radius:3px; background:rgba(255,165,2,0.07);">
+        EUROPE <span class="highlight-orange">MODERATE</span>
+      </div>
+      <div style="font-size:10px; padding: 5px 10px; border: 1px solid rgba(46,213,115,0.3); border-radius:3px; background:rgba(46,213,115,0.07);">
+        S.AMERICA <span class="highlight-green">LOW</span>
+      </div>
+      <div style="font-size:10px; padding: 5px 10px; border: 1px solid rgba(255,71,87,0.3); border-radius:3px; background:rgba(255,71,87,0.07);">
+        SIBERIA <span class="highlight-red">HIGH</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Event Log -->
+  <div class="card event-log cyan">
+    <div class="card-label"><span>📋</span> PLANETARY EVENT LOG — LIVE STREAM</div>
+    <div class="log-entries" id="log-entries"></div>
+  </div>
+
+</div>
+
+<footer>
+  <span>EARTH VITALS MONITOR v2.4.1 — DATA SIMULATED FOR VISUALIZATION · BASED ON REAL 2024–25 BASELINES</span>
+  <span>REFRESH CYCLE: <span class="highlight-cyan">5S</span></span>
+</footer>
+
+<script>
+  // === Clock ===
+  function updateClock() {
+    const now = new Date();
+    const utc = now.toUTCString().split(' ')[4];
+    document.getElementById('clock').textContent = utc + ' UTC';
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // === Seismic Bars ===
+  function buildSeismicBars() {
+    const container = document.getElementById('seismic-bars');
+    container.innerHTML = '';
+    for (let i = 0; i < 48; i++) {
+      const div = document.createElement('div');
+      div.className = 'seismic-bar';
+      const h = Math.random() * 90 + 5;
+      div.style.height = h + '%';
+      div.style.opacity = 0.3 + (h / 100) * 0.7;
+      container.appendChild(div);
+    }
+  }
+  buildSeismicBars();
+
+  // === Schumann Wave Canvas ===
+  function drawWave() {
+    const canvas = document.getElementById('wave-canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvas.offsetWidth || 300;
+    canvas.height = canvas.offsetHeight || 60;
+    const W = canvas.width, H = canvas.height;
+
+    let offset = 0;
+    function frame() {
+      ctx.clearRect(0, 0, W, H);
+      ctx.strokeStyle = '#a29bfe';
+      ctx.lineWidth = 1.5;
+      ctx.shadowColor = '#a29bfe';
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      for (let x = 0; x < W; x++) {
+        const t = (x + offset) / W;
+        const y = H/2
+          + Math.sin(t * Math.PI * 8) * 14
+          + Math.sin(t * Math.PI * 24 + 1) * 5
+          + Math.sin(t * Math.PI * 3) * 6;
+        x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      offset += 1.2;
+      requestAnimationFrame(frame);
+    }
+    frame();
+  }
+  setTimeout(drawWave, 300);
+
+  // === Ocean Sparkline ===
+  function drawSparkline() {
+    const data = [20.1, 20.3, 20.0, 20.4, 20.5, 20.6, 20.4, 20.7, 20.8, 20.6, 20.9, 20.8];
+    const svg = document.getElementById('ocean-sparkline');
+    const W = 300, H = 70, pad = 4;
+    const min = Math.min(...data) - 0.2, max = Math.max(...data) + 0.2;
+    const xs = data.map((_, i) => pad + (i / (data.length-1)) * (W - pad*2));
+    const ys = data.map(v => H - pad - ((v - min) / (max - min)) * (H - pad*2));
+
+    const points = xs.map((x, i) => `${x},${ys[i]}`).join(' ');
+    const areaPoints = `${xs[0]},${H} ${points} ${xs[xs.length-1]},${H}`;
+
+    svg.innerHTML = `
+      <defs>
+        <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#2ed573" stop-opacity="0.35"/>
+          <stop offset="100%" stop-color="#2ed573" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <polygon points="${areaPoints}" fill="url(#sparkGrad)"/>
+      <polyline points="${points}" fill="none" stroke="#2ed573" stroke-width="1.5"
+        style="filter: drop-shadow(0 0 3px #2ed573)"/>
+      ${xs.map((x,i) => `<circle cx="${x}" cy="${ys[i]}" r="2.5" fill="#2ed573" opacity="0.7"/>`).join('')}
+    `;
+  }
+  drawSparkline();
+
+  // === Live Event Log ===
+  const events = [
+    { level: 1, type: 'SEISMIC', msg: 'M3.2 earthquake detected — 45km SW of Reykjavik, Iceland', delay: 500 },
+    { level: 2, type: 'SOLAR', msg: 'Class C1.4 solar flare detected on NOAA AR3590, no Earth impact expected', delay: 1200 },
+    { level: 1, type: 'OCEAN', msg: 'SST anomaly +1.1°C in North Atlantic warm hole region — monitoring active', delay: 2000 },
+    { level: 3, type: 'WILDFIRE', msg: 'New large fire perimeter detected near Yakutia, Siberia — 12,000ha', delay: 2700 },
+    { level: 1, type: 'VOLCANO', msg: 'Increased tremor at Etna (Italy) — alert level elevated to YELLOW', delay: 3400 },
+    { level: 2, type: 'IONOSPHERE', msg: 'TEC disturbance over Southeast Asia — possible geomagnetic coupling', delay: 4200 },
+    { level: 1, type: 'CO₂', msg: 'Weekly Mauna Loa reading: 425.1 ppm — 2.3 ppm above last year', delay: 5100 },
+    { level: 3, type: 'SEISMIC', msg: 'M5.8 event — Vanuatu region, no tsunami advisory issued', delay: 5800 },
+  ];
+
+  function timeStr() {
+    return new Date().toUTCString().split(' ')[4];
+  }
+
+  function addLogEntry(ev) {
+    const container = document.getElementById('log-entries');
+    const el = document.createElement('div');
+    el.className = `log-entry level-${ev.level}`;
+    const colorMap = { 1: 'var(--accent3)', 2: 'var(--accent4)', 3: 'var(--accent2)' };
+    el.innerHTML = `
+      <span class="log-time">${timeStr()}</span>
+      <span class="log-type" style="color:${colorMap[ev.level]}">${ev.type}</span>
+      <span class="log-msg">${ev.msg}</span>
+    `;
+    container.prepend(el);
+    // keep max 8 entries
+    while (container.children.length > 8) container.lastChild.remove();
+  }
+
+  events.forEach(ev => setTimeout(() => addLogEntry(ev), ev.delay));
+
+  // Loop log entries periodically
+  const extraEvents = [
+    { level: 1, type: 'OCEAN', msg: 'Cyclone Freddy tracking: Cat 2, 14°S 58°E — wind 165km/h' },
+    { level: 2, type: 'SOLAR', msg: 'Solar proton flux rising — S1 minor radiation storm possible' },
+    { level: 1, type: 'SEISMIC', msg: 'Swarm activity detected in Long Valley Caldera, California — M1.2–M2.4' },
+    { level: 2, type: 'ICE', msg: 'Arctic sea ice extent 0.3M km² below 1981–2010 average for this date' },
+    { level: 3, type: 'WILDFIRE', msg: 'FIRMS hotspot cluster detected — Mato Grosso, Brazil — 8 new points' },
+  ];
+  let extraIdx = 0;
+  setInterval(() => {
+    addLogEntry(extraEvents[extraIdx % extraEvents.length]);
+    extraIdx++;
+  }, 7000);
+
+  // === Animated number fluctuation ===
+  function fluctuate(id, base, delta, decimals = 1) {
+    setInterval(() => {
+      const val = base + (Math.random() - 0.5) * delta * 2;
+      document.getElementById(id).textContent = val.toFixed(decimals);
+    }, 4000 + Math.random() * 2000);
+  }
+
+  fluctuate('solar-val', 487, 35, 0);
+  fluctuate('kp-val', 3.2, 0.8, 1);
+  fluctuate('schumann-val', 7.83, 0.15, 2);
+  fluctuate('schumann-amp', 12.4, 2, 1);
+  fluctuate('quake-val', 23, 2, 0);
+  fluctuate('co2-val', 424.3, 0.3, 1);
+  fluctuate('ocean-val', 20.8, 0.2, 1);
+
+  // Solar density bar fluctuation
+  setInterval(() => {
+    const pct = 25 + Math.random() * 30;
+    document.getElementById('solar-density').style.width = pct + '%';
+    const bz = 15 + Math.random() * 25;
+    document.getElementById('solar-bz').style.width = bz + '%';
+    const kp = parseFloat(document.getElementById('kp-val').textContent);
+    const status = document.getElementById('solar-status');
+    if (kp < 3) { status.textContent = 'QUIET'; status.style.color = 'var(--accent3)'; }
+    else if (kp < 5) { status.textContent = 'CALM'; status.style.color = 'var(--accent3)'; }
+    else if (kp < 7) { status.textContent = 'ACTIVE'; status.style.color = 'var(--accent4)'; }
+    else { status.textContent = 'STORM'; status.style.color = 'var(--accent2)'; }
+  }, 4500);
+
+  // Seismic bars re-randomize
+  setInterval(() => {
+    document.querySelectorAll('.seismic-bar').forEach(b => {
+      b.style.height = (Math.random() * 90 + 5) + '%';
+    });
+  }, 3000);
+
+  // CO2 ring (static, based on 424/505 scale)
+  const co2Ring = document.getElementById('co2-ring');
+  const circumference = 238.76;
+  // 424 ppm on a scale of 280–505 → 63.5% around the circle
+  const pct = (424.3 - 280) / (505 - 280);
+  co2Ring.style.strokeDashoffset = circumference * (1 - pct);
+</script>
+</body>
+</html>
