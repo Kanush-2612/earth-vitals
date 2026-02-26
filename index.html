@@ -670,6 +670,59 @@
     </div>
   </div>
 
+  <!-- Live Local Weather -->
+  <div class="card cyan" style="grid-column: span 3;" id="weather-card">
+    <div class="card-label"><span>🌤</span> LOCAL WEATHER — LIVE CONDITIONS <span id="weather-loc" style="color:var(--accent); margin-left:8px; font-size:9px;"></span></div>
+    <div id="weather-loading" style="font-size:11px; color:var(--dim); letter-spacing:2px;">
+      ACQUIRING LOCATION SIGNAL... <span id="weather-dots">...</span>
+    </div>
+    <div id="weather-content" style="display:none;">
+      <div style="display:grid; grid-template-columns: auto 1fr 1fr 1fr 1fr; gap:20px; align-items:center;">
+        <!-- Big temp -->
+        <div style="text-align:center; padding-right:20px; border-right:1px solid var(--border);">
+          <div style="font-size:56px; line-height:1;" id="weather-icon">⛅</div>
+          <div class="big-number highlight-cyan" id="weather-temp" style="font-size:36px;">--</div>
+          <div class="big-unit">°C</div>
+          <div style="font-size:10px; color:var(--dim); margin-top:4px;" id="weather-desc">--</div>
+        </div>
+        <!-- Stats -->
+        <div>
+          <div style="font-size:9px; letter-spacing:2px; color:var(--dim); margin-bottom:6px;">FEELS LIKE</div>
+          <div style="font-family:'Orbitron',sans-serif; font-size:22px; color:var(--accent);" id="weather-feels">--°</div>
+          <div style="font-size:9px; letter-spacing:2px; color:var(--dim); margin-top:12px; margin-bottom:6px;">HUMIDITY</div>
+          <div style="font-family:'Orbitron',sans-serif; font-size:22px; color:var(--accent5);" id="weather-humidity">--%</div>
+        </div>
+        <div>
+          <div style="font-size:9px; letter-spacing:2px; color:var(--dim); margin-bottom:6px;">WIND SPEED</div>
+          <div style="font-family:'Orbitron',sans-serif; font-size:22px; color:var(--accent3);" id="weather-wind">-- km/h</div>
+          <div style="font-size:9px; letter-spacing:2px; color:var(--dim); margin-top:12px; margin-bottom:6px;">WIND DIR</div>
+          <div style="font-family:'Orbitron',sans-serif; font-size:22px; color:var(--accent3);" id="weather-winddir">--°</div>
+        </div>
+        <div>
+          <div style="font-size:9px; letter-spacing:2px; color:var(--dim); margin-bottom:6px;">PRECIPITATION</div>
+          <div style="font-family:'Orbitron',sans-serif; font-size:22px; color:var(--accent4);" id="weather-precip">-- mm</div>
+          <div style="font-size:9px; letter-spacing:2px; color:var(--dim); margin-top:12px; margin-bottom:6px;">VISIBILITY</div>
+          <div style="font-family:'Orbitron',sans-serif; font-size:22px; color:var(--accent4);" id="weather-vis">-- km</div>
+        </div>
+        <div>
+          <div style="font-size:9px; letter-spacing:2px; color:var(--dim); margin-bottom:6px;">PRESSURE</div>
+          <div style="font-family:'Orbitron',sans-serif; font-size:22px; color:var(--accent2);" id="weather-pressure">-- hPa</div>
+          <div style="font-size:9px; letter-spacing:2px; color:var(--dim); margin-top:12px; margin-bottom:6px;">UV INDEX</div>
+          <div style="font-family:'Orbitron',sans-serif; font-size:22px; color:var(--accent2);" id="weather-uv">--</div>
+        </div>
+      </div>
+      <!-- 24h temp bar chart -->
+      <div style="margin-top:18px; border-top:1px solid var(--border); padding-top:14px;">
+        <div style="font-size:9px; letter-spacing:2px; color:var(--dim); margin-bottom:10px;">24-HOUR TEMPERATURE FORECAST</div>
+        <div style="display:flex; align-items:flex-end; gap:3px; height:50px;" id="weather-hourly"></div>
+        <div style="display:flex; justify-content:space-between; font-size:8px; color:var(--dim); margin-top:4px;" id="weather-hours"></div>
+      </div>
+    </div>
+    <div id="weather-error" style="display:none; font-size:11px; color:var(--accent2); letter-spacing:1px;">
+      ⚠ LOCATION ACCESS DENIED — ENABLE LOCATION PERMISSIONS TO VIEW LOCAL WEATHER
+    </div>
+  </div>
+
   <!-- Event Log -->
   <div class="card event-log cyan">
     <div class="card-label"><span>📋</span> PLANETARY EVENT LOG — LIVE STREAM</div>
@@ -854,9 +907,112 @@
   // CO2 ring (static, based on 424/505 scale)
   const co2Ring = document.getElementById('co2-ring');
   const circumference = 238.76;
-  // 424 ppm on a scale of 280–505 → 63.5% around the circle
   const pct = (424.3 - 280) / (505 - 280);
   co2Ring.style.strokeDashoffset = circumference * (1 - pct);
+
+  // === Live Weather via Open-Meteo (free, no API key) ===
+  const WMO_ICONS = {
+    0:['☀️','CLEAR SKY'],1:['🌤','MOSTLY CLEAR'],2:['⛅','PARTLY CLOUDY'],
+    3:['☁️','OVERCAST'],45:['🌫','FOGGY'],48:['🌫','RIME FOG'],
+    51:['🌦','LIGHT DRIZZLE'],53:['🌦','DRIZZLE'],55:['🌧','HEAVY DRIZZLE'],
+    61:['🌧','LIGHT RAIN'],63:['🌧','RAIN'],65:['🌧','HEAVY RAIN'],
+    71:['🌨','LIGHT SNOW'],73:['❄️','SNOW'],75:['❄️','HEAVY SNOW'],
+    80:['🌦','RAIN SHOWERS'],81:['🌧','SHOWERS'],82:['⛈','VIOLENT SHOWERS'],
+    95:['⛈','THUNDERSTORM'],96:['⛈','THUNDERSTORM+HAIL'],99:['⛈','HEAVY THUNDERSTORM'],
+  };
+
+  let dotCount = 0;
+  const dotsEl = document.getElementById('weather-dots');
+  const dotsTimer = setInterval(() => {
+    dotCount = (dotCount + 1) % 4;
+    if (dotsEl) dotsEl.textContent = '.'.repeat(dotCount + 1);
+  }, 400);
+
+  function windDir(deg) {
+    return ['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8];
+  }
+
+  async function fetchWeather(lat, lon) {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure,visibility,uv_index&hourly=temperature_2m&forecast_days=1&timezone=auto`;
+    const res = await fetch(url);
+    return res.json();
+  }
+
+  async function reverseGeocode(lat, lon) {
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`);
+      const d = await res.json();
+      const city = d.address?.city || d.address?.town || d.address?.village || d.address?.county || '';
+      const cc = d.address?.country_code?.toUpperCase() || '';
+      return city ? `${city}, ${cc}` : cc;
+    } catch { return ''; }
+  }
+
+  function renderWeather(data, loc) {
+    clearInterval(dotsTimer);
+    document.getElementById('weather-loading').style.display = 'none';
+    document.getElementById('weather-content').style.display = 'block';
+    const c = data.current;
+    const wmo = WMO_ICONS[c.weather_code] || ['🌍','UNKNOWN'];
+    document.getElementById('weather-icon').textContent = wmo[0];
+    document.getElementById('weather-temp').textContent = Math.round(c.temperature_2m);
+    document.getElementById('weather-desc').textContent = wmo[1];
+    document.getElementById('weather-feels').textContent = Math.round(c.apparent_temperature) + '°';
+    document.getElementById('weather-humidity').textContent = c.relative_humidity_2m + '%';
+    document.getElementById('weather-wind').textContent = Math.round(c.wind_speed_10m) + ' km/h';
+    document.getElementById('weather-winddir').textContent = windDir(c.wind_direction_10m) + ' ' + c.wind_direction_10m + '°';
+    document.getElementById('weather-precip').textContent = c.precipitation + ' mm';
+    document.getElementById('weather-vis').textContent = c.visibility != null ? (c.visibility/1000).toFixed(1)+' km' : 'N/A';
+    document.getElementById('weather-pressure').textContent = Math.round(c.surface_pressure) + ' hPa';
+    document.getElementById('weather-uv').textContent = c.uv_index ?? 'N/A';
+    if (loc) document.getElementById('weather-loc').textContent = '📍 ' + loc;
+
+    const temps = data.hourly.temperature_2m.slice(0,24);
+    const hours = data.hourly.time.slice(0,24);
+    const minT = Math.min(...temps), maxT = Math.max(...temps), range = maxT - minT || 1;
+    const barsEl = document.getElementById('weather-hourly');
+    const hoursEl = document.getElementById('weather-hours');
+    barsEl.innerHTML = ''; hoursEl.innerHTML = '';
+    temps.forEach((t, i) => {
+      const h = 20 + ((t-minT)/range)*75;
+      const bar = document.createElement('div');
+      bar.style.cssText = `flex:1;height:${h}%;background:var(--accent);opacity:${0.3+(h/100)*0.7};border-radius:2px 2px 0 0;cursor:default;transition:opacity 0.2s;`;
+      bar.title = Math.round(t) + '°C';
+      bar.onmouseenter = () => bar.style.opacity='1';
+      bar.onmouseleave = () => bar.style.opacity=String(0.3+(h/100)*0.7);
+      barsEl.appendChild(bar);
+      const lbl = document.createElement('span');
+      if (i%3===0) { const hh=new Date(hours[i]).getHours(); lbl.textContent=hh===0?'12A':hh<12?hh+'A':hh===12?'12P':(hh-12)+'P'; }
+      hoursEl.appendChild(lbl);
+    });
+  }
+
+  function initWeather() {
+    if (!navigator.geolocation) {
+      clearInterval(dotsTimer);
+      document.getElementById('weather-loading').style.display='none';
+      document.getElementById('weather-error').style.display='block';
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      try {
+        const {latitude:lat, longitude:lon} = pos.coords;
+        const [wd, loc] = await Promise.all([fetchWeather(lat,lon), reverseGeocode(lat,lon)]);
+        renderWeather(wd, loc);
+        setInterval(async () => renderWeather(await fetchWeather(lat,lon), loc), 600000);
+      } catch {
+        clearInterval(dotsTimer);
+        document.getElementById('weather-loading').style.display='none';
+        document.getElementById('weather-error').style.display='block';
+      }
+    }, () => {
+      clearInterval(dotsTimer);
+      document.getElementById('weather-loading').style.display='none';
+      document.getElementById('weather-error').style.display='block';
+    });
+  }
+
+  initWeather();
 </script>
 </body>
 </html>
